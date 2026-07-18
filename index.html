@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Random Joke - TriangleIP</title>
+  <link rel="stylesheet" href="/static/tip_design.css" />
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/htm@3/dist/htm.umd.js"></script>
+</head>
+<body>
+  <div id="root"></div>
+  <script>
+    const { useState, useEffect, useRef } = React;
+    const html = htm.bind(React.createElement);
+    const USER_REQUEST = "Build a \"Random Joke\" page. Show a heading and a button \"Tell me a joke\". When clicked, call the jokes connection's GET /random_joke endpoint and display the setup line, then reveal the punchline below it. Show a loading state while fetching and an error card on failure. Use only real API data from the jokes connection \u2014 never hardcode. Include the standard Diagnostics panel reflecting the call.";
+
+    function App() {
+      const [joke, setJoke] = useState(null);
+      const [punchlineRevealed, setPunchlineRevealed] = useState(false);
+      const [loading, setLoading] = useState(false);
+      const [error, setError] = useState(null);
+      const [apiCalls, setApiCalls] = useState([]);
+
+      async function callTip(method, path, opts, meta) {
+        const res = await fetch(path, { method, ...(opts || {}) });
+        const raw = await res.text();
+        let body;
+        try { body = JSON.parse(raw); } catch { body = raw; }
+        setApiCalls(prev => prev.concat([{
+          method, path, status: res.status, ok: res.ok,
+          input: (meta && meta.input) || null,
+          output: meta && meta.output ? meta.output(body) : body,
+          mapping: (meta && meta.mapping) || null,
+        }]));
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        return body;
+      }
+
+      async function fetchJoke() {
+        setLoading(true);
+        setError(null);
+        setJoke(null);
+        setPunchlineRevealed(false);
+        try {
+          const data = await callTip('GET', '/api/jokes/random_joke', null, {
+            input: 'No parameters required',
+            output: function(body) {
+              return {
+                setup: body.setup || null,
+                punchline: body.punchline || null,
+                type: body.type || null,
+                id: body.id || null
+              };
+            },
+            mapping: 'setup -> Setup line display; punchline -> Punchline reveal display; type -> Joke type badge'
+          });
+          setJoke(data);
+        } catch (err) {
+          setError(err.message || 'Failed to fetch joke');
+        } finally {
+          setLoading(false);
+        }
+      }
+
+      function revealPunchline() {
+        setPunchlineRevealed(true);
+      }
+
+      function resetJoke() {
+        setJoke(null);
+        setPunchlineRevealed(false);
+        setError(null);
+      }
+
+      return html`
+        <div className="tip-page">
+          <nav className="tip-navbar">
+            <a className="tip-navbar-brand" href="/">TriangleIP</a>
+          </nav>
+
+          <h1 className="tip-page-title">Random Joke</h1>
+          <p style=${{ color: 'var(--tip-text-secondary)', marginBottom: '2rem' }}>
+            Click the button to get a random programming joke from the Jokes API.
+          </p>
+
+          <div style=${{ maxWidth: '640px', margin: '0 auto' }}>
+
+            <div style=${{ textAlign: 'center', marginBottom: '2rem' }}>
+              ${!joke && !loading && html`
+                <button
+                  className="tip-btn tip-btn-primary"
+                  onClick=${fetchJoke}
+                  style=${{ fontSize: '1.1rem', padding: '0.75rem 2rem' }}
+                >
+                  Tell me a joke
+                </button>
+              `}
+              ${loading && html`
+                <div className="tip-card" style=${{ textAlign: 'center', padding: '2rem' }}>
+                  <div style=${{ fontSize: '1.1rem', color: 'var(--tip-text-secondary)' }}>
+                    Fetching a joke...
+                  </div>
+                </div>
+              `}
+              ${error && html`
+                <div className="tip-card" style=${{ borderColor: 'var(--tip-error, #e74c3c)', padding: '1.5rem' }}>
+                  <div style=${{ color: 'var(--tip-error, #e74c3c)', fontWeight: 600, marginBottom: '0.5rem' }}>
+                    Error
+                  </div>
+                  <div style=${{ color: 'var(--tip-text-secondary)', marginBottom: '1rem' }}>
+                    ${error}
+                  </div>
+                  <button className="tip-btn tip-btn-outline" onClick=${fetchJoke}>
+                    Try again
+                  </button>
+                </div>
+              `}
+            </div>
+
+            ${joke && html`
+              <div className="tip-card" style=${{ padding: '2rem' }}>
+                ${joke.type && html`
+                  <div style=${{ marginBottom: '1rem' }}>
+                    <span className="tip-tag tip-tag-primary">${joke.type}</span>
+                  </div>
+                `}
+
+                <div style=${{ fontSize: '1.25rem', lineHeight: 1.6, marginBottom: '1.5rem' }}>
+                  ${joke.setup}
+                </div>
+
+                ${punchlineRevealed ? html`
+                  <div style=${{
+                    fontSize: '1.1rem',
+                    lineHeight: 1.6,
+                    color: 'var(--tip-primary)',
+                    fontWeight: 600,
+                    padding: '1rem',
+                    backgroundColor: 'var(--tip-bg-secondary, #f8f9fa)',
+                    borderRadius: '8px',
+                    marginBottom: '1.5rem'
+                  }}>
+                    ${joke.punchline}
+                  </div>
+                  <div style=${{ textAlign: 'center' }}>
+                    <button className="tip-btn tip-btn-primary" onClick=${resetJoke}>
+                      Tell me another joke
+                    </button>
+                  </div>
+                ` : html`
+                  <div style=${{ textAlign: 'center' }}>
+                    <button className="tip-btn tip-btn-outline" onClick=${revealPunchline}>
+                      Reveal punchline
+                    </button>
+                  </div>
+                `}
+              </div>
+            `}
+          </div>
+
+          <div style=${{ marginTop: '3rem' }}>
+            <div className="tip-card">
+              <details>
+                <summary style=${{ cursor: 'pointer', fontWeight: 600, fontSize: '1rem' }}>
+                  Diagnostics
+                </summary>
+                <div style=${{ marginTop: '1rem' }}>
+                  <div className="tip-table-wrap">
+                    <table className="tip-table">
+                      <thead>
+                        <tr>
+                          <th>Field</th>
+                          <th>Value</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        <tr>
+                          <td style=${{ fontWeight: 600 }}>Request</td>
+                          <td>${USER_REQUEST}</td>
+                        </tr>
+                        ${apiCalls.length === 0 && html`
+                          <tr>
+                            <td style=${{ fontWeight: 600 }}>API Calls</td>
+                            <td style=${{ color: 'var(--tip-text-secondary)' }}>No API calls yet</td>
+                          </tr>
+                        `}
+                        ${apiCalls.map((call, idx) => html`
+                          <tr key=${idx}>
+                            <td style=${{ fontWeight: 600 }}>API Call #${idx + 1}</td>
+                            <td>
+                              <span className="tip-tag ${call.ok ? 'tip-tag-success' : 'tip-tag-error'}">
+                                ${call.status}
+                              </span>
+                              ${' '} ${call.method} ${call.path}
+                            </td>
+                          </tr>
+                          <tr key=${'in-' + idx}>
+                            <td style=${{ fontWeight: 600 }}>Input Parameters</td>
+                            <td>${call.input || '\u2014'}</td>
+                          </tr>
+                          <tr key=${'out-' + idx}>
+                            <td style=${{ fontWeight: 600 }}>Output Parameters</td>
+                            <td>
+                              ${typeof call.output === 'object' && call.output !== null
+                                ? Object.entries(call.output).map(([k, v]) =>
+                                    html`<div key=${k}><strong>${k}:</strong> ${v !== null && v !== undefined ? String(v) : 'null'}</div>`
+                                  )
+                                : String(call.output)}
+                            </td>
+                          </tr>
+                          <tr key=${'map-' + idx}>
+                            <td style=${{ fontWeight: 600 }}>Field Mapping</td>
+                            <td>${call.mapping || '\u2014'}</td>
+                          </tr>
+                        `)}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              </details>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    ReactDOM.createRoot(document.getElementById('root')).render(html`<${App} />`);
+  </script>
+</body>
+</html>
